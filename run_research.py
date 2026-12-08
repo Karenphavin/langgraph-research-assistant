@@ -11,13 +11,16 @@ import sys
 import traceback
 import unicodedata
 import uuid
+from datetime import datetime
 from pathlib import Path
 
 from dotenv import load_dotenv
+from langchain_core.callbacks import BaseCallbackHandler
 
 load_dotenv()
 
 OUTPUT_DIR = Path(__file__).resolve().parent / "outputs"
+ERROR_LOG = OUTPUT_DIR / "errors.log"
 REQUIRED_KEYS = ("GROQ_API_KEY", "TAVILY_API_KEY")
 # Answers that probably mean "approve" but would otherwise be sent back as feedback.
 NEAR_APPROVALS = {"approved", "aprove", "appove", "approve.", "approve!", "yes", "y", "ok", "okay"}
@@ -36,7 +39,6 @@ def parse_args():
         type=int,
         help="Limit how many graph steps run at once. Try 1 if you keep hitting rate limits.",
     )
-    parser.add_argument("--debug", action="store_true", help="Show full tracebacks on errors.")
     args = parser.parse_args()
     if args.analysts is not None and args.analysts < 1:
         parser.error("--analysts must be at least 1")
@@ -97,6 +99,52 @@ def save_report(slug, report):
     return path
 
 
+class NodeTracker(BaseCallbackHandler):
+    """Remembers which graph node each error came from, including nodes inside a subgraph."""
+
+    def __init__(self):
+        self.paths = {}  # run id -> node path
+        self.failures = []  # (error, node path)
+
+    def on_chain_start(self, serialized, inputs, *, run_id, metadata=None, **kwargs):
+        # Looks like "conduct_interview:<id>|search_web:<id>"; keep only the node names.
+        namespace = (metadata or {}).get("langgraph_checkpoint_ns", "")
+        names = [part.split(":")[0] for part in namespace.split("|")]
+        self.paths[run_id] = [name for name in names if name and not name.isdigit()]
+
+    def on_chain_error(self, error, *, run_id, **kwargs):
+        if self.paths.get(run_id):
+            self.failures.append((error, self.paths[run_id]))
+
+    def failing_node(self, error):
+        """The most deeply nested node that raised this exact error."""
+        paths = [path for failed, path in self.failures if failed is error]
+        return " > ".join(max(paths, key=len)) if paths else "unknown (not inside a graph node)"
+
+
+def record_failure(error, node, run_name):
+    """Print the full traceback and failing node, and append both to outputs/errors.log."""
+    entry = (
+        f"Time: {datetime.now().astimezone().isoformat(timespec='seconds')}\n"
+        f"Run: {run_name}\n"
+        f"Failing node: {node}\n"
+        f"{''.join(traceback.format_exception(error))}"
+    )
+    # Never write an API key to the screen or the log, even if an error message echoes one.
+    for name, value in os.environ.items():
+        if name.endswith("API_KEY") and len(value) >= 8:
+            entry = entry.replace(value, f"<{name}>")
+
+    print(f"\n{entry}", end="")
+    try:
+        OUTPUT_DIR.mkdir(exist_ok=True)
+        with ERROR_LOG.open("a", encoding="utf-8") as log:
+            log.write(f"{'=' * 70}\n{entry}\n")
+        print(f"Appended to {os.path.relpath(ERROR_LOG)}")
+    except OSError as log_error:
+        print(f"Could not write {ERROR_LOG}: {log_error}")
+
+
 def explain_error(error):
     """Print a readable explanation. Return True if resuming might work."""
     import groq
@@ -141,12 +189,16 @@ def explain_error(error):
     return True
 
 
-def run_until_pause(graph, graph_input, config, debug):
+def run_until_pause(graph, graph_input, config):
     """Run until the graph pauses or finishes. After an error, offer to resume."""
     while True:
+        tracker = NodeTracker()
         try:
             for namespace, update in graph.stream(
-                graph_input, config, stream_mode="updates", subgraphs=True
+                graph_input,
+                {**config, "callbacks": [tracker]},
+                stream_mode="updates",
+                subgraphs=True,
             ):
                 for node in update:
                     if not node.startswith("__"):
@@ -154,8 +206,7 @@ def run_until_pause(graph, graph_input, config, debug):
                         print(f"  {where}finished: {node}")
             return
         except Exception as error:
-            if debug:
-                traceback.print_exc()
+            record_failure(error, tracker.failing_node(error), config["run_name"])
             if not explain_error(error):
                 raise RunAborted from error
             if ask("Press Enter to resume from the last checkpoint, or type q to quit: ").lower() == "q":
@@ -224,7 +275,7 @@ def research(args):
     print(f"\nLangSmith: filter by tag session:{session_id}")
     print("Creating analysts...")
     config = config_for("create analysts")
-    run_until_pause(graph, {"topic": topic, "max_analysts": max_analysts}, config, args.debug)
+    run_until_pause(graph, {"topic": topic, "max_analysts": max_analysts}, config)
 
     revision = 0
     while True:
@@ -242,7 +293,7 @@ def research(args):
             print("\nRegenerating analysts...")
         # Write the answer into state as if the human_feedback node had produced it.
         graph.update_state(config, {"human_analyst_feedback": feedback}, as_node="human_feedback")
-        run_until_pause(graph, None, config, args.debug)
+        run_until_pause(graph, None, config)
 
     report = graph.get_state(config).values.get("final_report")
     if not report:
@@ -263,6 +314,10 @@ def main():
     except (KeyboardInterrupt, EOFError):
         print("\nCancelled. No report written.")
         sys.exit(130)
+    except Exception as error:
+        # Failures outside the streaming loop, such as while recording your feedback.
+        record_failure(error, "unknown (not inside a graph node)", "outside graph streaming")
+        sys.exit(1)
     finally:
         flush_traces()
 

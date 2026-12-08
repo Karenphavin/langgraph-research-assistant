@@ -70,7 +70,8 @@ python run_research.py --topic "The benefits of adopting LangGraph as an agent f
 | `--topic` | Research topic |
 | `--analysts` | Number of analysts |
 | `--max-concurrency` | Run fewer steps at once; try `1` against rate limits |
-| `--debug` | Show full tracebacks |
+
+If a run fails, the full traceback and the failing node are printed and appended to `outputs/errors.log` (ignored by git).
 
 At the pause, type `approve`, describe the changes you want, or type `quit`.
 
