@@ -1,2 +1,111 @@
 # langgraph-research-assistant
-Reproductin of the LangChain Academy Research Assistant using LangGraph, Groq and LangSmith.
+
+A reproduction of the "Research Assistant" from Module 4 of LangChain Academy's *Introduction to LangGraph*, running on Groq with LangSmith tracing.
+
+Give it a topic. It proposes a team of AI analysts, waits for your approval, has each analyst interview an AI "expert" that answers from web and Wikipedia results, and writes a Markdown report with sources.
+
+## Architecture
+
+```text
+create_analysts → [pause: you approve or give feedback] ─ feedback ─→ create_analysts
+                          │ approve
+                          ▼
+        Send(): one interview subgraph per analyst, in parallel
+        ask_question → (search_web ∥ search_wikipedia) → answer_question → repeat or finish
+        → save_interview → write_section
+                          ▼
+        write_report ∥ write_introduction ∥ write_conclusion → finalize_report
+```
+
+- **Human in the loop:** the graph pauses before `human_feedback`.
+- **Map-reduce:** `Send()` starts one interview per analyst and their sections are appended into one list.
+- **Parallel retrieval:** Tavily and Wikipedia are searched at the same time.
+
+Full explanation with diagrams: [docs/architecture.md](docs/architecture.md).
+
+## Setup in GitHub Codespaces
+
+1. Open the repository in a Codespace. The dev container provides Python 3.12.
+2. Install the dependencies:
+
+   ```bash
+   python -m venv .venv
+   source .venv/bin/activate
+   pip install -r requirements.txt
+   ```
+
+3. Create a `.env` file in the repository root with the variables below (or add them as Codespaces secrets). `.env` is ignored by git; never commit it.
+4. Check the connections (this makes real API calls):
+
+   ```bash
+   python smoke_test.py
+   ```
+
+## Environment variables
+
+| Name | Needed |
+|---|---|
+| `GROQ_API_KEY` | Required |
+| `TAVILY_API_KEY` | Required |
+| `LANGSMITH_TRACING` | For tracing (set to `true`) |
+| `LANGSMITH_API_KEY` | For tracing |
+| `LANGSMITH_PROJECT` | Optional project name |
+| `LANGSMITH_ENDPOINT` | Optional, for a non-default region |
+
+## Running
+
+```bash
+source .venv/bin/activate
+python run_research.py
+```
+
+Or pass the inputs directly:
+
+```bash
+python run_research.py --topic "The benefits of adopting LangGraph as an agent framework" --analysts 2
+```
+
+| Option | Meaning |
+|---|---|
+| `--topic` | Research topic |
+| `--analysts` | Number of analysts |
+| `--max-concurrency` | Run fewer steps at once; try `1` against rate limits |
+| `--debug` | Show full tracebacks |
+
+At the pause, type `approve`, describe the changes you want, or type `quit`.
+
+The report is saved to `outputs/<topic-slug>.md`. A later run on the same topic gets `-2`, `-3` and so on. Each run prints a `session:` tag to filter by in LangSmith; trace names look like `research:<topic-slug> [interviews and report]`.
+
+## Differences from the original
+
+- Groq `openai/gpt-oss-120b` with `max_retries=6` instead of OpenAI `gpt-4o`.
+- Structured output uses `method="json_schema"`.
+- `load_dotenv()` and a Wikipedia User-Agent are set.
+- `Send` is imported from `langgraph.types`.
+- A command-line runner replaces the notebook and LangGraph Studio.
+
+State schemas, nodes, prompts and edges are otherwise unchanged. Details: [docs/architecture.md](docs/architecture.md#differences-from-the-original).
+
+## Known limitations
+
+From reading the code. Observed behaviour from test runs is in the [results tables of the testing guide](docs/testing-guide.md#results).
+
+- An empty or failed Tavily search stops the run.
+- Rate limits can interrupt a run; the free tier may be too small for many analysts.
+- Citations are produced by the model and are not verified.
+- Removing the `## Insights` heading can also trim characters from the end of the report body.
+- Only the latest feedback is used when regenerating analysts.
+- The model is not told today's date and searches are not date-filtered.
+- Progress is kept in memory only and is lost when the program exits.
+- Retrieved web text goes straight into prompts, with no defence against prompt injection.
+- `langchain-community` (used for `WikipediaLoader`) is announced as being sunset.
+- Dependency versions in `requirements.txt` are not pinned.
+
+## Documents
+
+- [Architecture](docs/architecture.md)
+- [Testing guide](docs/testing-guide.md)
+
+## Credits and license
+
+Adapted from [langchain-ai/langchain-academy](https://github.com/langchain-ai/langchain-academy); see [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md). This repository is under the [MIT License](LICENSE).
