@@ -1,0 +1,10 @@
+langgraph
+langgraph-checkpoint-sqlite
+langchain-core
+langchain-community
+langchain-groq
+langchain-tavily
+langsmith
+wikipedia
+python-dotenv
+ipykernel
