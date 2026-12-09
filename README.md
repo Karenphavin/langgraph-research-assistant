@@ -129,4 +129,4 @@ From reading the code. Observed behaviour from test runs is in the [results tabl
 
 ## Credits and license
 
-Adapted from [langchain-ai/langchain-academy](https://github.com/langchain-ai/langchain-academy); see [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md). This repository is under the [MIT License](LICENSE).
+This project is based on Module 4 of LangChain Academy's *Introduction to LangGraph* course. The code is adapted from [langchain-ai/langchain-academy](https://github.com/langchain-ai/langchain-academy); see [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md). This repository is under the [MIT License](LICENSE).

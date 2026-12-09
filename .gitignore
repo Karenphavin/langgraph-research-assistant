@@ -227,3 +227,6 @@ __marimo__/
 
 # Claude Code local settings
 .claude/settings.local.json
+
+# Private notes, not for the public repo
+private-notes/
