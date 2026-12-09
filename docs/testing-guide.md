@@ -1,6 +1,6 @@
 # Testing guide
 
-A plan to run by hand. Nothing here has been run yet, so "look for" means what to check, not what will happen.
+A plan to run by hand. Only T1, T2 and T5 were attempted (see [Results](#results)); T3, T4 and F1 to F5 were not run because of Groq free-tier limits. "Look for" means what to check, not what will happen.
 
 ## Before you start
 
@@ -153,16 +153,16 @@ Reports are saved in `outputs/`.
 
 | Test | Date | Session tag | Completed? | Time | Total tokens | Citations checked / correct | Report quality (1-5) | What worked | What failed |
 |---|---|---|---|---|---|---|---|---|---|
-| T1 Baseline | | | | | | | | | |
-| T2 Narrow | | | | | | | | | |
-| T3 Broad | | | | | | | | | |
-| T4 Recent | | | | | | | | | |
-| T5 Made-up | | | | | | | | | |
+| T1 Baseline | 2026-12-08 (CLI), 2026-12-09 (Studio) | not recorded | Yes, both | | | | | Full pipeline, parallel interviews, structured report | `[8]` "Source not provided."; two URLs in one entry |
+| T2 Narrow | 2026-12-09 | not recorded | **No** | | | | | | Crash in `search_wikipedia` (missing query); then Groq TPM rate limits after retries |
+| T3 Broad | not run | | | | | | | | Free-tier limit |
+| T4 Recent | not run | | | | | | | | Free-tier limit |
+| T5 Made-up | 2026-12-08 | not recorded | Yes | | | | | | Invented a detailed report instead of saying nothing was found; Sources list cut off at `[5]` while the text cites up to `[12]` |
 
 | Failure test | Expected | What actually happened | Pass? |
 |---|---|---|---|
-| F1 Missing key | Clear message, no calls | | |
-| F2 Wrong key | Authentication message | | |
-| F3 Failed search | Tavily explanation, resume prompt | | |
-| F4 Rate limits | Retries, then resume prompt if still limited | | |
-| F5 Feedback loop | Regenerates and pauses each time | | |
+| F1 Missing key | Clear message, no calls | Not run | |
+| F2 Wrong key | Authentication message | Not run | |
+| F3 Failed search | Tavily explanation, resume prompt | Not run as planned. A Tavily-related `TypeError` occurred naturally (6 times in `errors.log`) | Not tested |
+| F4 Rate limits | Retries, then resume prompt if still limited | Occurred naturally in T2: Groq 429 after 6 retries, then the runner printed the message and a resume prompt. Resuming did not get T2 through | Partly: message and prompt as designed, run did not finish |
+| F5 Feedback loop | Regenerates and pauses each time | Not run | |

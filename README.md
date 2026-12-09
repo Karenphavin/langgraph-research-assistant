@@ -77,15 +77,35 @@ At the pause, type `approve`, describe the changes you want, or type `quit`.
 
 The report is saved to `outputs/<topic-slug>.md`. A later run on the same topic gets `-2`, `-3` and so on. Each run prints a `session:` tag to filter by in LangSmith; trace names look like `research:<topic-slug> [interviews and report]`.
 
+## Using LangGraph Studio (browser interface)
+
+Studio shows the graph, each node as it runs, and the state at every step.
+
+1. Start the local server:
+
+   ```bash
+   source .venv/bin/activate
+   langgraph dev --no-browser --host 0.0.0.0
+   ```
+
+2. In the Codespaces **Ports** tab, find port 2024 and copy its forwarded address. If Studio cannot connect, set the port's visibility to **Public** while you use it, and set it back to Private afterwards. While public, anyone with the link can reach your running agent, which uses your API keys.
+3. Open `https://smith.langchain.com/studio/?baseUrl=<forwarded address>` and choose `research_assistant`.
+4. Enter an input such as `{"topic": "...", "max_analysts": 2}`. The graph pauses before `human_feedback`.
+5. To approve, set `human_analyst_feedback` to `approve` in the state and continue. Any other text regenerates the analysts.
+
+Studio uses its own checkpointer, so it does not use `run_research.py`: failures are not written to `outputs/errors.log` and reports are not saved to `outputs/`. Copy `final_report` from the state instead.
+
 ## Differences from the original
 
 - Groq `openai/gpt-oss-120b` with `max_retries=6` instead of OpenAI `gpt-4o`.
 - Structured output uses `method="json_schema"`.
 - `load_dotenv()` and a Wikipedia User-Agent are set.
 - `Send` is imported from `langgraph.types`.
+- If the model returns no search query, both search nodes fall back to the analyst's last question (`query_or_fallback`). The original crashed on this.
+- Wikipedia pages are cut to 2,000 characters instead of 4,000, to make requests smaller.
 - A command-line runner replaces the notebook and LangGraph Studio.
 
-State schemas, nodes, prompts and edges are otherwise unchanged. Details: [docs/architecture.md](docs/architecture.md#differences-from-the-original).
+State schemas, prompts and edges are otherwise unchanged. Details: [docs/architecture.md](docs/architecture.md#differences-from-the-original).
 
 ## Known limitations
 

@@ -181,7 +181,7 @@ It also makes 6 Tavily searches and 6 Wikipedia searches. This is why free-tier 
 
 ## Differences from the original
 
-The source is `module-4/studio/research_assistant.py` from LangChain Academy. State schemas, nodes, prompts and edges are unchanged.
+The source is `module-4/studio/research_assistant.py` from LangChain Academy. State schemas, prompts and edges are unchanged. The only changes to what a node does are shorter Wikipedia pages in `search_wikipedia` and a fallback query in both search nodes.
 
 ### Changes in `research_assistant.py` (each marked `CHANGED FROM ORIGINAL:`)
 
@@ -191,6 +191,8 @@ The source is `module-4/studio/research_assistant.py` from LangChain Academy. St
 | All three `with_structured_output` calls use `method="json_schema"` | The default tool-calling method fails on this model |
 | `load_dotenv()` at the top | Read keys from `.env` |
 | `wikipedia.set_user_agent(...)` | Avoid being blocked by Wikipedia |
+| `WikipediaLoader(..., doc_content_chars_max=2000)` instead of the default 4,000 | A test run failed with HTTP 413: one `answer_question` request exceeded the 8,000 tokens-per-minute limit. The trade-off is less Wikipedia text to answer from |
+| `query_or_fallback(...)` used by `search_web` and `search_wikipedia` | The model sometimes returns no search query (`SearchQuery.search_query` stays `None`), which crashed `search_wikipedia` with `TypeError`. It now searches with the analyst's last question instead |
 | `Send` imported from `langgraph.types` | The old path is deprecated; the course notebook already uses the new one |
 
 Plain-English comments and a file header were also added.
