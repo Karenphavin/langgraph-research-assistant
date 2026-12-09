@@ -189,6 +189,15 @@ Pay particular attention to the final question posed by the analyst.
 
 Convert this final question into a well-structured web search query""")
 
+# CHANGED FROM ORIGINAL: the model sometimes returns structured output without a query
+# (SearchQuery.search_query then stays None), which crashed both search nodes. Fall back to
+# the analyst's last question, shortened, so the search still runs.
+def query_or_fallback(search_query: SearchQuery, messages) -> str:
+    query = (search_query.search_query or "").strip()
+    if query:
+        return query
+    return str(messages[-1].content).strip()[:300]
+
 # NODE search_web (interview subgraph, runs in parallel with search_wikipedia)
 # Turns the conversation into a search query and fetches up to 3 Tavily web results.
 # Reads:  messages
@@ -206,7 +215,7 @@ def search_web(state: InterviewState):
     search_query = structured_llm.invoke([search_instructions]+state['messages'])
     
     # Search
-    data = tavily_search.invoke({"query": search_query.search_query})
+    data = tavily_search.invoke({"query": query_or_fallback(search_query, state['messages'])})
     search_docs = data.get("results", data)
 
      # Format
@@ -233,8 +242,11 @@ def search_wikipedia(state: InterviewState):
     search_query = structured_llm.invoke([search_instructions]+state['messages'])
     
     # Search
-    search_docs = WikipediaLoader(query=search_query.search_query, 
-                                  load_max_docs=2).load()
+    # CHANGED FROM ORIGINAL: keep 2,000 characters per page (the default is 4,000), so that
+    # requests are more likely to fit Groq's free-tier tokens-per-minute limit.
+    search_docs = WikipediaLoader(query=query_or_fallback(search_query, state['messages']),
+                                  load_max_docs=2,
+                                  doc_content_chars_max=2000).load()
 
      # Format
     formatted_search_docs = "\n\n---\n\n".join(

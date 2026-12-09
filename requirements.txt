@@ -8,3 +8,4 @@ langsmith
 wikipedia
 python-dotenv
 ipykernel
+langgraph-cli[inmem]
