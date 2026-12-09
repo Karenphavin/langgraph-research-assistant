@@ -224,3 +224,6 @@ __marimo__/
 
 # LangGraph Studio local data
 .langgraph_api/
+
+# Claude Code local settings
+.claude/settings.local.json
